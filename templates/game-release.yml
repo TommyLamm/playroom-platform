@@ -14,13 +14,16 @@ env:
 jobs:
   release:
     runs-on: ubuntu-latest
-    env:
-      PLATFORM_DIR: ${{ runner.temp }}/playroom-platform-tools
-      GAME_ZIP: ${{ runner.temp }}/playroom-release/game.zip
     defaults:
       run:
         shell: bash
     steps:
+      # The runner context is not available in job-level env, so the work paths
+      # are derived from $RUNNER_TEMP here and exported to later steps.
+      - name: Set work paths
+        run: |
+          echo "PLATFORM_DIR=$RUNNER_TEMP/playroom-platform-tools" >> "$GITHUB_ENV"
+          echo "GAME_ZIP=$RUNNER_TEMP/playroom-release/game.zip" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -78,8 +81,8 @@ jobs:
           console.log(`Playroom tools ${metadata.toolsVersion}, SHA-256 ${process.env.TOOLS_SHA256}`);
           JS
       - name: Pack and fully validate release ZIP
-        working-directory: ${{ env.PLATFORM_DIR }}
         run: |
+          cd "$PLATFORM_DIR"
           node pack-game.mjs "$GAME_PATH" "$GAME_ZIP"
           node validate-game.mjs "$GAME_ZIP"
           printf 'tools=%s\nsha256=%s\n' "$TOOLS_VERSION" "$TOOLS_SHA256" >> "$GITHUB_STEP_SUMMARY"

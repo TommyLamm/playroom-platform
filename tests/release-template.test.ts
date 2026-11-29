@@ -9,6 +9,20 @@ import { makeZip } from './helpers.js';
 
 const run = promisify(execFile);
 
+test('release workflow keeps the runner context out of job-level env and exports work paths', async () => {
+  const workflow = await fs.readFile('templates/game-release.yml', 'utf8');
+  // GitHub rejects the whole workflow ("Unrecognized named-value: 'runner'") when
+  // jobs.<job_id>.env uses the runner context, so tag pushes would never release.
+  const jobHeader = workflow.match(/\n {2}release:\r?\n([\s\S]*?)\r?\n {4}steps:/)?.[1];
+  assert.ok(jobHeader, 'workflow must define the release job');
+  assert.doesNotMatch(jobHeader, /runner\./);
+  const setPaths = workflow.match(/- name: Set work paths\r?\n\s+run: \|\r?\n([\s\S]*?)\r?\n\s+- uses: actions\/checkout/)?.[1];
+  assert.ok(setPaths, 'workflow must export its work paths before checkout');
+  assert.match(setPaths, /"PLATFORM_DIR=\$RUNNER_TEMP\/playroom-platform-tools" >> "\$GITHUB_ENV"/);
+  assert.match(setPaths, /"GAME_ZIP=\$RUNNER_TEMP\/playroom-release\/game\.zip" >> "\$GITHUB_ENV"/);
+  assert.doesNotMatch(workflow, /working-directory: \$\{\{\s*env\.PLATFORM_DIR/);
+});
+
 test('release workflow verifies a pinned archive and rejects changed checksum or unsafe lock paths', async (t) => {
   const temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'playroom-tool-lock-'));
   t.after(() => fs.rm(temporary, { recursive: true, force: true }));
